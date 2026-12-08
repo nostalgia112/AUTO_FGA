@@ -420,11 +420,11 @@ class FgaManagerApp:
         ).pack(pady=(0, 18))
 
         menu_items = [
-            ("⚙  부팅 자동화 설치 - 한그오 (KR)", "#2E7D32", "boot_kr"),
-            ("⚙  부팅 자동화 설치 - 일그오 (JP)", "#1565C0", "boot_jp"),
-            ("▶  원클릭 즉시 실행 - 한그오 (KR)", "#2E7D32", "now_kr"),
-            ("▶  원클릭 즉시 실행 - 일그오 (JP)", "#1565C0", "now_jp"),
-            ("🗑  부팅 자동화 제거 (원상복구)", "#B71C1C", "remove"),
+            ("⚙  앱플레이어 AUTO_FGA 설치 - 한그오 (KR)", "#2E7D32", "boot_kr"),
+            ("▶  앱플레이어 AUTO_FGA 실행 - 한그오 (KR)", "#2E7D32", "now_kr"),
+            ("⚙  앱플레이어 AUTO_FGA 설치 - 일그오 (JP)", "#1565C0", "boot_jp"),
+            ("▶  앱플레이어 AUTO_FGA 실행 - 일그오 (JP)", "#1565C0", "now_jp"),
+            ("🗑  앱플레이어 AUTO_FGA 제거 (원상복구)", "#B71C1C", "remove"),
         ]
 
         for text, color, action in menu_items:
