@@ -13,7 +13,7 @@ DELAY_A11Y_REBIND = 1.5    # 접근성 서비스를 껐다 켠 뒤 대기
 DELAY_BEFORE_TAP = 2.5     # FGA 화면이 안정될 때까지 대기한 뒤 터치 시작
 DELAY_BETWEEN_TAPS = 1.2   # [취소] 터치 -> [서비스 시작] 터치 사이
 DELAY_BEFORE_GAME = 4      # [서비스 시작] 터치 -> 게임 실행 사이
-SCRIPT_TIMEOUT = 60        # 기기에서 스크립트를 실행하는 adb 명령의 제한시간
+SCRIPT_TIMEOUT = 180       # 버튼 탐색, 화면 캡처 권한 및 서비스 상태 대기 시간을 포함한 제한시간
 
 # FGA 패키지명 (위에서부터 먼저 발견된 것을 사용)
 FGA_PACKAGES = [
@@ -104,11 +104,12 @@ AUTO_FGA는 앱플레이어 환경에서 FGA의 접근성 권한, 화면 녹화(
 - 버튼을 눌러도 FGA가 실행되지 않는 경우
   앱플레이어에 지원 버전의 FGA가 설치되어 있는지 확인해 주세요.
 
-- 화살표(플로팅) 버튼이 안 뜨고 게임만 실행되는 경우
-  [서비스 시작]이 끝나기 전에 게임이 먼저 실행된 것입니다. AUTO_FGA.py 위쪽의 DELAY_ 값(특히 DELAY_BEFORE_TAP, DELAY_BEFORE_GAME)을 늘린 뒤 다시 빌드해 보세요.
+- [서비스 시작]이 눌리지 않고 게임만 실행되는 경우
+  화면 비율로 계산한 고정 좌표를 사용하지 않고, Android UI 계층에서 [서비스 시작] 문구와 실제 버튼 bounds를 찾아 클릭합니다. 버튼을 찾지 못하면 게임 실행을 중단하고 오류를 표시합니다. FGA 화면에 버튼이 보이는지, 앱플레이어의 ADB shell에서 uiautomator dump가 동작하는지 확인해 주세요.
+  화면 캡처 승인 창이 뜨면 [지금 시작]/[허용]을 직접 눌러 주세요. AUTO_FGA는 승인 창이 닫힐 때까지 최대 60초 기다리고, FGA 버튼이 [서비스 중지]로 바뀌는지 확인한 뒤 게임을 실행합니다. 서비스 시작 상태가 30초 안에 확인되지 않으면 게임 실행을 중단합니다.
 
 - 업데이트 안내창 때문에 [서비스 시작]이 안 눌리는 경우
-  FGA는 실행할 때마다 구글 플레이에서 새 버전을 확인하고, 있으면 업데이트 안내창을 띄웁니다. AUTO_FGA가 이 창을 뒤로가기로 닫도록 처리했지만 환경에 따라 닫히지 않을 수 있습니다. 그럴 때는 FGA를 최신 버전으로 업데이트하거나, FGA 설정의 '업데이트 확인'을 꺼 주세요.
+  Google Play 관련 창의 포커스와 화면의 '업데이트', '새 버전' 문구를 확인해 뒤로가기를 최대 4회 시도합니다. 네 번 시도해도 닫히지 않으면 자동 실행을 중단하고 게임을 실행하지 않습니다. 그래도 문제가 반복되면 FGA의 고급 설정에서 '업데이트 확인'을 꺼 주세요.
 
 - FGA가 1턴 후 멈추는 경우
   FGA 고급 설정의 '루트 권한으로 스크린샷 하기'가 켜져 있으면 끄고, 서비스를 껐다 다시 켜 보세요. 이 옵션은 녹스(안드로이드 7)용이며, 켜져 있으면 FGA가 직접 su로 화면을 캡처합니다.
@@ -220,7 +221,7 @@ for P in {pkg_list}; do
     break
   fi
 done
-[ -z "$PKG" ] && exit 0
+[ -z "$PKG" ] && {{ echo "AUTO_FGA_ERROR=FGA_NOT_FOUND"; exit 1; }}
 
 # 2. 해당 패키지의 실제 접근성 서비스 클래스명 자동 추출
 SVC=$(dumpsys package $PKG | grep -oE "$PKG/[a-zA-Z0-9_.]+(TapperService|accessibility\\.ScriptRunnerService)" | head -n 1)
@@ -238,16 +239,113 @@ dumpsys deviceidle whitelist +$PKG
 settings put global wifi_sleep_policy 2
 settings put global wifi_scan_always_enabled 0
 
-# FGA 위에 구글 플레이 업데이트 안내창 등이 떠 있으면 뒤로가기로 닫기
+# Android UI 계층에서 버튼의 실제 위치를 찾습니다. 해상도/화면 방향에 의존하지 않습니다.
+UI_DUMP="/sdcard/auto_fga_ui.xml"
+
+find_text_center() {{
+  TARGET_LABEL="$1"
+  uiautomator dump "$UI_DUMP" >/dev/null 2>&1 || return 1
+  UI_XML=$(cat "$UI_DUMP" 2>/dev/null)
+  NODE=$(printf '%s' "$UI_XML" | grep -oE 'text="[^"]*'"$TARGET_LABEL"'[^"]*"[^>]*' | head -n 1)
+  if [ -z "$NODE" ]; then
+    NODE=$(printf '%s' "$UI_XML" | grep -oE 'content-desc="[^"]*'"$TARGET_LABEL"'[^"]*"[^>]*' | head -n 1)
+  fi
+  BOUNDS=$(printf '%s' "$NODE" | sed -n 's/.*bounds="\\[\\([0-9][0-9]*\\),\\([0-9][0-9]*\\)\\]\\[\\([0-9][0-9]*\\),\\([0-9][0-9]*\\)\\]".*/\\1 \\2 \\3 \\4/p')
+  rm -f "$UI_DUMP"
+  [ -n "$BOUNDS" ] || return 1
+  set -- $BOUNDS
+  echo "$((($1 + $3) / 2)) $((($2 + $4) / 2))"
+}}
+
+tap_text() {{
+  TAP_POINT=$(find_text_center "$1") || return 1
+  [ -n "$TAP_POINT" ] || return 1
+  TAP_X=${{TAP_POINT%% *}}
+  TAP_Y=${{TAP_POINT##* }}
+  input tap "$TAP_X" "$TAP_Y"
+}}
+
+wait_and_tap_text() {{
+  TARGET_LABEL="$1"
+  MAX_ATTEMPTS="$2"
+  ATTEMPT=0
+  while [ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ]; do
+    if tap_text "$TARGET_LABEL"; then
+      return 0
+    fi
+    sleep 1
+    ATTEMPT=$((ATTEMPT + 1))
+  done
+  return 1
+}}
+
+# 화면 캡처 승인 창은 보안상 자동 승인하지 않고, 사용자가 처리할 때까지 기다립니다.
+wait_for_capture_permission() {{
+  WAIT_COUNT=0
+  while [ "$WAIT_COUNT" -lt 60 ]; do
+    if ! uiautomator dump "$UI_DUMP" >/dev/null 2>&1 || [ ! -s "$UI_DUMP" ]; then
+      sleep 1
+      WAIT_COUNT=$((WAIT_COUNT + 1))
+      continue
+    fi
+    UI_XML=$(cat "$UI_DUMP" 2>/dev/null)
+    rm -f "$UI_DUMP"
+    if printf '%s' "$UI_XML" | grep -Eqi '지금 시작|Start now|Start recording|화면 녹화|화면 캡처'; then
+      sleep 1
+      WAIT_COUNT=$((WAIT_COUNT + 1))
+    else
+      return 0
+    fi
+  done
+  return 1
+}}
+
+# FGA가 시작 버튼을 중지 버튼으로 바꾸면 서비스 시작이 완료된 것으로 확인합니다.
+wait_for_service_started() {{
+  WAIT_COUNT=0
+  while [ "$WAIT_COUNT" -lt 30 ]; do
+    if find_text_center "서비스 중지" >/dev/null || find_text_center "Stop Service" >/dev/null; then
+      return 0
+    fi
+    sleep 1
+    WAIT_COUNT=$((WAIT_COUNT + 1))
+  done
+  return 1
+}}
+
+# Google Play 창 또는 업데이트 안내 문구가 보이면 뒤로가기로 닫습니다.
+# 앱 전환/Compose 다이얼로그처럼 포커스 패키지만으로 구분되지 않는 경우도 확인합니다.
 dismiss_popup() {{
   TRY=0
-  while [ $TRY -lt 3 ]; do
-    case "$(dumpsys window | grep mCurrentFocus | head -n 1)" in
-      *com.android.vending*|*com.google.android.gms*) input keyevent 4; sleep 1 ;;
-      *) return 0 ;;
-    esac
+  while [ "$TRY" -lt 4 ]; do
+    FOCUS=$(dumpsys window | grep -E 'mCurrentFocus|mFocusedApp')
+    if printf '%s' "$FOCUS" | grep -Eq 'com\\.android\\.vending|com\\.google\\.android\\.gms'; then
+      input keyevent 4
+      sleep 1
+    else
+      uiautomator dump "$UI_DUMP" >/dev/null 2>&1
+      UI_XML=$(cat "$UI_DUMP" 2>/dev/null)
+      rm -f "$UI_DUMP"
+      if printf '%s' "$UI_XML" | grep -Eqi '업데이트|새 버전|Google Play|Update available'; then
+        input keyevent 4
+        sleep 1
+      else
+        return 0
+      fi
+    fi
     TRY=$((TRY + 1))
   done
+
+  # 네 번 뒤로가기를 눌러도 안내창이 남아 있으면 진행하지 않습니다.
+  FOCUS=$(dumpsys window | grep -E 'mCurrentFocus|mFocusedApp')
+  if printf '%s' "$FOCUS" | grep -Eq 'com\\.android\\.vending|com\\.google\\.android\\.gms'; then
+    return 1
+  fi
+  uiautomator dump "$UI_DUMP" >/dev/null 2>&1
+  UI_XML=$(cat "$UI_DUMP" 2>/dev/null)
+  rm -f "$UI_DUMP"
+  printf '%s' "$UI_XML" | grep -Eqi '업데이트|새 버전|Google Play|Update available' && return 1
+  return 0
 }}
 
 # 3. 액티비티 이름에 상관없이 런처 인텐트로 안전하게 실행
@@ -266,24 +364,44 @@ settings --user 0 put secure enabled_accessibility_services "$SVC"
 settings --user 0 put secure accessibility_enabled 1
 
 sleep {DELAY_BEFORE_TAP}
-dismiss_popup
-RES=$(wm size | grep -oE '[0-9]+x[0-9]+' | tail -n 1)
-A=$(echo $RES | cut -d'x' -f1)
-B=$(echo $RES | cut -d'x' -f2)
-if [ "$A" -gt "$B" ]; then
-  W=$A; H=$B
-else
-  W=$B; H=$A
+if ! dismiss_popup; then
+  echo "AUTO_FGA_ERROR=UPDATE_POPUP_NOT_DISMISSED"
+  exit 1
 fi
 
-# 경고 팝업 [취소] 좌표 터치 후 우측 하단 [서비스 시작] 버튼 터치
-input tap $((W * 58 / 100)) $((H * 74 / 100))
-sleep {DELAY_BETWEEN_TAPS}
-dismiss_popup
-input tap $((W * 90 / 100)) $((H * 93 / 100))
+# FGA 경고창에 [취소]가 실제로 표시된 경우에만 해당 버튼을 닫습니다.
+if tap_text "취소"; then
+  sleep {DELAY_BETWEEN_TAPS}
+fi
+if ! dismiss_popup; then
+  echo "AUTO_FGA_ERROR=UPDATE_POPUP_NOT_DISMISSED"
+  exit 1
+fi
 
+# 화면에 표시된 [서비스 시작] 텍스트의 실제 bounds를 찾아 클릭합니다.
+# 한글/영문 UI를 모두 지원하며, 버튼을 찾지 못하면 게임을 실행하지 않습니다.
+if ! wait_and_tap_text "서비스 시작" 20; then
+  if ! wait_and_tap_text "Start Service" 5; then
+    echo "AUTO_FGA_ERROR=SERVICE_START_NOT_FOUND"
+    exit 1
+  fi
+fi
+
+if ! dismiss_popup; then
+  echo "AUTO_FGA_ERROR=UPDATE_POPUP_NOT_DISMISSED"
+  exit 1
+fi
+if ! wait_for_capture_permission; then
+  echo "AUTO_FGA_ERROR=SCREEN_CAPTURE_PERMISSION_PENDING"
+  exit 1
+fi
+if ! wait_for_service_started; then
+  echo "AUTO_FGA_ERROR=SERVICE_START_NOT_CONFIRMED"
+  exit 1
+fi
 sleep {DELAY_BEFORE_GAME}
 monkey -p {game_pkg} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+echo "AUTO_FGA_RESULT=SUCCESS"
 """
 
 
@@ -322,11 +440,11 @@ class FgaManagerApp:
         ).pack(pady=(0, 18))
 
         menu_items = [
-            ("⚙  부팅 자동화 설치 - 한그오 (KR)", "#2E7D32", "boot_kr"),
-            ("⚙  부팅 자동화 설치 - 일그오 (JP)", "#1565C0", "boot_jp"),
-            ("▶  원클릭 즉시 실행 - 한그오 (KR)", "#2E7D32", "now_kr"),
-            ("▶  원클릭 즉시 실행 - 일그오 (JP)", "#1565C0", "now_jp"),
-            ("🗑  부팅 자동화 제거 (원상복구)", "#B71C1C", "remove"),
+            ("⚙  앱플레이어 AUTO_FGA 설치 - 한그오 (KR)", "#2E7D32", "boot_kr"),
+            ("▶  앱플레이어 AUTO_FGA 실행 - 한그오 (KR)", "#2E7D32", "now_kr"),
+            ("⚙  앱플레이어 AUTO_FGA 설치 - 일그오 (JP)", "#1565C0", "boot_jp"),
+            ("▶  앱플레이어 AUTO_FGA 실행 - 일그오 (JP)", "#1565C0", "now_jp"),
+            ("🗑  앱플레이어 AUTO_FGA 제거 (원상복구)", "#B71C1C", "remove"),
         ]
 
         for text, color, action in menu_items:
@@ -431,6 +549,7 @@ class FgaManagerApp:
             tmp.write(sh_script)
             tmp_path = tmp.name
 
+        failed_devices = []
         try:
             for dev, is_root in devices:
                 if mode == "boot" and not is_root:
@@ -439,9 +558,35 @@ class FgaManagerApp:
                 if mode == "boot":
                     run_cmd([adb, "-s", dev, "shell", "su -c 'mkdir -p /data/adb/service.d && cp -f /data/local/tmp/fga_mgr.sh /data/adb/service.d/fga_fix.sh && chmod 755 /data/adb/service.d/fga_fix.sh && rm -f /data/local/tmp/fga_mgr.sh'"])
                 elif is_root:
-                    run_cmd([adb, "-s", dev, "shell", "su -c 'chmod 755 /data/local/tmp/fga_mgr.sh && sh /data/local/tmp/fga_mgr.sh && rm -f /data/local/tmp/fga_mgr.sh'"], timeout=SCRIPT_TIMEOUT)
+                    result = run_cmd([adb, "-s", dev, "shell", "su -c 'chmod 755 /data/local/tmp/fga_mgr.sh && sh /data/local/tmp/fga_mgr.sh && rm -f /data/local/tmp/fga_mgr.sh'"], timeout=SCRIPT_TIMEOUT)
+                    if "AUTO_FGA_RESULT=SUCCESS" not in result:
+                        if "SCREEN_CAPTURE_PERMISSION_PENDING" in result:
+                            failed_devices.append(f"{dev} (화면 캡처 권한 승인 대기)")
+                        elif "SERVICE_START_NOT_FOUND" in result:
+                            failed_devices.append(f"{dev} (서비스 시작 버튼 미검출)")
+                        elif "SERVICE_START_NOT_CONFIRMED" in result:
+                            failed_devices.append(f"{dev} (서비스 시작 상태 미확인)")
+                        elif "UPDATE_POPUP_NOT_DISMISSED" in result:
+                            failed_devices.append(f"{dev} (업데이트 안내창 닫기 실패)")
+                        elif "FGA_NOT_FOUND" in result:
+                            failed_devices.append(f"{dev} (FGA 미설치/미검출)")
+                        else:
+                            failed_devices.append(f"{dev} (실행 결과 확인 실패)")
                 else:
-                    run_cmd([adb, "-s", dev, "shell", "chmod 755 /data/local/tmp/fga_mgr.sh && sh /data/local/tmp/fga_mgr.sh && rm -f /data/local/tmp/fga_mgr.sh"], timeout=SCRIPT_TIMEOUT)
+                    result = run_cmd([adb, "-s", dev, "shell", "chmod 755 /data/local/tmp/fga_mgr.sh && sh /data/local/tmp/fga_mgr.sh && rm -f /data/local/tmp/fga_mgr.sh"], timeout=SCRIPT_TIMEOUT)
+                    if "AUTO_FGA_RESULT=SUCCESS" not in result:
+                        if "SCREEN_CAPTURE_PERMISSION_PENDING" in result:
+                            failed_devices.append(f"{dev} (화면 캡처 권한 승인 대기)")
+                        elif "SERVICE_START_NOT_FOUND" in result:
+                            failed_devices.append(f"{dev} (서비스 시작 버튼 미검출)")
+                        elif "SERVICE_START_NOT_CONFIRMED" in result:
+                            failed_devices.append(f"{dev} (서비스 시작 상태 미확인)")
+                        elif "UPDATE_POPUP_NOT_DISMISSED" in result:
+                            failed_devices.append(f"{dev} (업데이트 안내창 닫기 실패)")
+                        elif "FGA_NOT_FOUND" in result:
+                            failed_devices.append(f"{dev} (FGA 미설치/미검출)")
+                        else:
+                            failed_devices.append(f"{dev} (실행 결과 확인 실패)")
         finally:
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)
@@ -449,7 +594,14 @@ class FgaManagerApp:
         if mode == "boot":
             self.root.after(0, lambda: self._finish("상태: 부팅 자동화 설치 완료", "info", "설치 완료", "AUTO_FGA가 설치되었습니다.\n앱플레이어를 재부팅해 주세요."))
         else:
-            self.root.after(0, lambda: self._finish("상태: FGA 및 게임 즉시 실행 완료", None, None, None))
+            if failed_devices:
+                failed_text = ", ".join(failed_devices)
+                self.root.after(0, lambda: self._finish(
+                    "상태: 서비스 시작 확인 실패", "error", "실행 확인 필요",
+                    f"다음 기기에서 실행을 완료하지 못했습니다: {failed_text}\n게임은 실행하지 않았습니다.\n업데이트 안내창을 닫고, FGA 화면이 [서비스 중지]로 바뀌는지 확인해 주세요. 화면 캡처 권한 창이 뜨면 [지금 시작]/[허용]을 눌러 주세요."
+                ))
+            else:
+                self.root.after(0, lambda: self._finish("상태: FGA 및 게임 즉시 실행 완료", None, None, None))
 
     def _finish(self, status_text, msg_type, title, body):
         self.set_ui_state(True, status_text)
