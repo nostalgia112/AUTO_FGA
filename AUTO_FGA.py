@@ -107,6 +107,9 @@ AUTO_FGA는 앱플레이어 환경에서 FGA의 접근성 권한, 화면 녹화(
 - 화살표(플로팅) 버튼이 안 뜨고 게임만 실행되는 경우
   [서비스 시작]이 끝나기 전에 게임이 먼저 실행된 것입니다. AUTO_FGA.py 위쪽의 DELAY_ 값(특히 DELAY_BEFORE_TAP, DELAY_BEFORE_GAME)을 늘린 뒤 다시 빌드해 보세요.
 
+- 업데이트 안내창 때문에 [서비스 시작]이 안 눌리는 경우
+  FGA는 실행할 때마다 구글 플레이에서 새 버전을 확인하고, 있으면 업데이트 안내창을 띄웁니다. AUTO_FGA가 이 창을 뒤로가기로 닫도록 처리했지만 환경에 따라 닫히지 않을 수 있습니다. 그럴 때는 FGA를 최신 버전으로 업데이트하거나, FGA 설정의 '업데이트 확인'을 꺼 주세요.
+
 - FGA가 1턴 후 멈추는 경우
   FGA 고급 설정의 '루트 권한으로 스크린샷 하기'가 켜져 있으면 끄고, 서비스를 껐다 다시 켜 보세요. 이 옵션은 녹스(안드로이드 7)용이며, 켜져 있으면 FGA가 직접 su로 화면을 캡처합니다.
 """
@@ -235,6 +238,18 @@ dumpsys deviceidle whitelist +$PKG
 settings put global wifi_sleep_policy 2
 settings put global wifi_scan_always_enabled 0
 
+# FGA 위에 구글 플레이 업데이트 안내창 등이 떠 있으면 뒤로가기로 닫기
+dismiss_popup() {{
+  TRY=0
+  while [ $TRY -lt 3 ]; do
+    case "$(dumpsys window | grep mCurrentFocus | head -n 1)" in
+      *com.android.vending*|*com.google.android.gms*) input keyevent 4; sleep 1 ;;
+      *) return 0 ;;
+    esac
+    TRY=$((TRY + 1))
+  done
+}}
+
 # 3. 액티비티 이름에 상관없이 런처 인텐트로 안전하게 실행
 monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 
@@ -251,6 +266,7 @@ settings --user 0 put secure enabled_accessibility_services "$SVC"
 settings --user 0 put secure accessibility_enabled 1
 
 sleep {DELAY_BEFORE_TAP}
+dismiss_popup
 RES=$(wm size | grep -oE '[0-9]+x[0-9]+' | tail -n 1)
 A=$(echo $RES | cut -d'x' -f1)
 B=$(echo $RES | cut -d'x' -f2)
@@ -263,6 +279,7 @@ fi
 # 경고 팝업 [취소] 좌표 터치 후 우측 하단 [서비스 시작] 버튼 터치
 input tap $((W * 58 / 100)) $((H * 74 / 100))
 sleep {DELAY_BETWEEN_TAPS}
+dismiss_popup
 input tap $((W * 90 / 100)) $((H * 93 / 100))
 
 sleep {DELAY_BEFORE_GAME}
