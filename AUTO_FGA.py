@@ -13,7 +13,7 @@ DELAY_A11Y_REBIND = 1.5    # 접근성 서비스를 껐다 켠 뒤 대기
 DELAY_BEFORE_TAP = 2.5     # FGA 화면이 안정될 때까지 대기한 뒤 터치 시작
 DELAY_BETWEEN_TAPS = 1.2   # [취소] 터치 -> [서비스 시작] 터치 사이
 DELAY_BEFORE_GAME = 4      # [서비스 시작] 터치 -> 게임 실행 사이
-SCRIPT_TIMEOUT = 120       # 화면 캡처 권한 및 서비스 상태 대기 시간을 포함한 제한시간
+SCRIPT_TIMEOUT = 180       # 버튼 탐색, 화면 캡처 권한 및 서비스 상태 대기 시간을 포함한 제한시간
 
 # FGA 패키지명 (위에서부터 먼저 발견된 것을 사용)
 FGA_PACKAGES = [
@@ -109,7 +109,7 @@ AUTO_FGA는 앱플레이어 환경에서 FGA의 접근성 권한, 화면 녹화(
   화면 캡처 승인 창이 뜨면 [지금 시작]/[허용]을 직접 눌러 주세요. AUTO_FGA는 승인 창이 닫힐 때까지 최대 60초 기다리고, FGA 버튼이 [서비스 중지]로 바뀌는지 확인한 뒤 게임을 실행합니다. 서비스 시작 상태가 30초 안에 확인되지 않으면 게임 실행을 중단합니다.
 
 - 업데이트 안내창 때문에 [서비스 시작]이 안 눌리는 경우
-  Google Play 관련 창의 포커스와 화면의 '업데이트', '새 버전' 문구를 확인해 뒤로가기를 최대 4회 시도합니다. 그래도 닫히지 않으면 FGA의 고급 설정에서 '업데이트 확인'을 꺼 주세요.
+  Google Play 관련 창의 포커스와 화면의 '업데이트', '새 버전' 문구를 확인해 뒤로가기를 최대 4회 시도합니다. 네 번 시도해도 닫히지 않으면 자동 실행을 중단하고 게임을 실행하지 않습니다. 그래도 문제가 반복되면 FGA의 고급 설정에서 '업데이트 확인'을 꺼 주세요.
 
 - FGA가 1턴 후 멈추는 경우
   FGA 고급 설정의 '루트 권한으로 스크린샷 하기'가 켜져 있으면 끄고, 서비스를 껐다 다시 켜 보세요. 이 옵션은 녹스(안드로이드 7)용이며, 켜져 있으면 FGA가 직접 su로 화면을 캡처합니다.
@@ -335,6 +335,17 @@ dismiss_popup() {{
     fi
     TRY=$((TRY + 1))
   done
+
+  # 네 번 뒤로가기를 눌러도 안내창이 남아 있으면 진행하지 않습니다.
+  FOCUS=$(dumpsys window | grep -E 'mCurrentFocus|mFocusedApp')
+  if printf '%s' "$FOCUS" | grep -Eq 'com\\.android\\.vending|com\\.google\\.android\\.gms'; then
+    return 1
+  fi
+  uiautomator dump "$UI_DUMP" >/dev/null 2>&1
+  UI_XML=$(cat "$UI_DUMP" 2>/dev/null)
+  rm -f "$UI_DUMP"
+  printf '%s' "$UI_XML" | grep -Eqi '업데이트|새 버전|Google Play|Update available' && return 1
+  return 0
 }}
 
 # 3. 액티비티 이름에 상관없이 런처 인텐트로 안전하게 실행
@@ -353,13 +364,19 @@ settings --user 0 put secure enabled_accessibility_services "$SVC"
 settings --user 0 put secure accessibility_enabled 1
 
 sleep {DELAY_BEFORE_TAP}
-dismiss_popup
+if ! dismiss_popup; then
+  echo "AUTO_FGA_ERROR=UPDATE_POPUP_NOT_DISMISSED"
+  exit 1
+fi
 
 # FGA 경고창에 [취소]가 실제로 표시된 경우에만 해당 버튼을 닫습니다.
 if tap_text "취소"; then
   sleep {DELAY_BETWEEN_TAPS}
 fi
-dismiss_popup
+if ! dismiss_popup; then
+  echo "AUTO_FGA_ERROR=UPDATE_POPUP_NOT_DISMISSED"
+  exit 1
+fi
 
 # 화면에 표시된 [서비스 시작] 텍스트의 실제 bounds를 찾아 클릭합니다.
 # 한글/영문 UI를 모두 지원하며, 버튼을 찾지 못하면 게임을 실행하지 않습니다.
@@ -370,7 +387,10 @@ if ! wait_and_tap_text "서비스 시작" 20; then
   fi
 fi
 
-dismiss_popup
+if ! dismiss_popup; then
+  echo "AUTO_FGA_ERROR=UPDATE_POPUP_NOT_DISMISSED"
+  exit 1
+fi
 if ! wait_for_capture_permission; then
   echo "AUTO_FGA_ERROR=SCREEN_CAPTURE_PERMISSION_PENDING"
   exit 1
@@ -546,6 +566,8 @@ class FgaManagerApp:
                             failed_devices.append(f"{dev} (서비스 시작 버튼 미검출)")
                         elif "SERVICE_START_NOT_CONFIRMED" in result:
                             failed_devices.append(f"{dev} (서비스 시작 상태 미확인)")
+                        elif "UPDATE_POPUP_NOT_DISMISSED" in result:
+                            failed_devices.append(f"{dev} (업데이트 안내창 닫기 실패)")
                         elif "FGA_NOT_FOUND" in result:
                             failed_devices.append(f"{dev} (FGA 미설치/미검출)")
                         else:
@@ -559,6 +581,8 @@ class FgaManagerApp:
                             failed_devices.append(f"{dev} (서비스 시작 버튼 미검출)")
                         elif "SERVICE_START_NOT_CONFIRMED" in result:
                             failed_devices.append(f"{dev} (서비스 시작 상태 미확인)")
+                        elif "UPDATE_POPUP_NOT_DISMISSED" in result:
+                            failed_devices.append(f"{dev} (업데이트 안내창 닫기 실패)")
                         elif "FGA_NOT_FOUND" in result:
                             failed_devices.append(f"{dev} (FGA 미설치/미검출)")
                         else:
@@ -574,7 +598,7 @@ class FgaManagerApp:
                 failed_text = ", ".join(failed_devices)
                 self.root.after(0, lambda: self._finish(
                     "상태: 서비스 시작 확인 실패", "error", "실행 확인 필요",
-                    f"다음 기기에서 실행을 완료하지 못했습니다: {failed_text}\n게임은 실행하지 않았습니다.\nFGA 화면이 [서비스 중지]로 바뀌는지 확인하고, 화면 캡처 권한 창이 뜨면 [지금 시작]/[허용]을 눌러 주세요."
+                    f"다음 기기에서 실행을 완료하지 못했습니다: {failed_text}\n게임은 실행하지 않았습니다.\n업데이트 안내창을 닫고, FGA 화면이 [서비스 중지]로 바뀌는지 확인해 주세요. 화면 캡처 권한 창이 뜨면 [지금 시작]/[허용]을 눌러 주세요."
                 ))
             else:
                 self.root.after(0, lambda: self._finish("상태: FGA 및 게임 즉시 실행 완료", None, None, None))
