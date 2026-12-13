@@ -247,7 +247,7 @@ settings --user 0 put secure accessibility_enabled 1
 
 sleep {DELAY_BEFORE_TAP}
 dismiss_popup
-# 화면 계층에서 실제 [서비스 시작] 버튼을 찾아 중앙을 터치한다.
+# FGA 화면의 [서비스 시작]만 찾는다. 시스템 접근성 설정 화면의 항목은 대상에서 제외한다.
 UI_DUMP="/data/local/tmp/fga_ui.xml"
 START_BOUNDS=""
 TRY=0
@@ -255,7 +255,7 @@ while [ $TRY -lt 30 ]; do
   dismiss_popup
   rm -f "$UI_DUMP"
   uiautomator dump "$UI_DUMP" >/dev/null 2>&1
-  START_BOUNDS=$(grep -oE 'text="(서비스 시작|Start Service|サービス開始)"[^>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"' "$UI_DUMP" 2>/dev/null | head -n 1 | sed -E 's/.*bounds="\\[([0-9]+),([0-9]+)\\]\\[([0-9]+),([0-9]+)\\]".*/\\1 \\2 \\3 \\4/')
+  START_BOUNDS=$(grep -oE '<node[^>]*text="(서비스 시작|Start Service|サービス開始)"[^>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"' "$UI_DUMP" 2>/dev/null | grep -F 'package="'"$PKG"'"' | head -n 1 | sed -E 's/.*bounds="\\[([0-9]+),([0-9]+)\\]\\[([0-9]+),([0-9]+)\\]".*/\\1 \\2 \\3 \\4/')
   [ -n "$START_BOUNDS" ] && break
   sleep 1
   TRY=$((TRY + 1))
