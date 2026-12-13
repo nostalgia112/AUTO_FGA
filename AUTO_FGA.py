@@ -8,11 +8,10 @@ from tkinter import messagebox
 
 CREATE_NO_WINDOW = 0x08000000
 
-# 딜레이(초). 화살표 버튼이 안 뜨고 게임만 켜지면 값을 늘려 보세요.
+# 딜레이(초)
 DELAY_A11Y_REBIND = 1.5    # 접근성 서비스를 껐다 켠 뒤 대기
-DELAY_BEFORE_TAP = 2.5     # FGA 화면이 안정될 때까지 대기한 뒤 터치 시작
-DELAY_BETWEEN_TAPS = 1.2   # [취소] 터치 -> [서비스 시작] 터치 사이
-DELAY_BEFORE_GAME = 4      # [서비스 시작] 터치 -> 게임 실행 사이
+DELAY_BEFORE_TAP = 2.5     # FGA 화면이 안정될 때까지 대기한 뒤 버튼 탐색
+DELAY_SERVICE_START = 8    # [서비스 시작] 터치 후 서비스 시작 대기
 SCRIPT_TIMEOUT = 60        # 기기에서 스크립트를 실행하는 adb 명령의 제한시간
 
 # FGA 패키지명 (위에서부터 먼저 발견된 것을 사용)
@@ -76,7 +75,8 @@ AUTO_FGA는 앱플레이어 환경에서 FGA의 접근성 권한, 화면 녹화(
 
 ▶ 원클릭 즉시 실행 - 한그오 (KR) / 일그오 (JP)  [루트 없이도 가능]
    - 부팅 자동 실행을 설치하지 않고, 버튼을 누를 때만 즉시 실행합니다.
-   - FGA 접근성 재연결 → 경고창 닫기 → [서비스 시작] 클릭 → 게임 실행까지 자동으로 처리됩니다.
+   - FGA 접근성을 재연결한 뒤 화면에서 [서비스 시작] 버튼을 찾아 눌러야 게임을 실행합니다.
+   - 버튼을 찾지 못하면 게임 실행을 중단하고 오류를 표시합니다. FGA 화면과 업데이트 안내창을 확인한 뒤 다시 시도해 주세요.
    - 평소에는 일반 용도로 쓰다가 주회할 때만 켜고 싶은 분께 추천합니다.
 
 🗑 부팅 자동화 제거 (원상복구)  [루트 필요]
@@ -91,27 +91,7 @@ AUTO_FGA는 앱플레이어 환경에서 FGA의 접근성 권한, 화면 녹화(
 - 앱플레이어를 켤 때마다 자동으로 실행하는 기능은 루트가 있어야 합니다. 루트를 쓰지 않는다면 앱플레이어를 켠 뒤 '원클릭 즉시 실행'을 한 번 눌러 주세요.
 - AUTO_FGA 없이 직접 설정하는 방법: FGA 앱에서 접근성 서비스를 켜고, 다른 앱 위에 표시(오버레이) 권한을 허용한 뒤, [서비스 시작]을 눌러 화면 녹화 허용 창에서 허용합니다. 이는 FGA의 기본 사용법이며 루트도 ADB도 필요 없습니다.
 - 루트 없는 방식은 최근에 추가된 기능이라 앱플레이어 환경에 따라 동작하지 않을 수 있습니다. 동작하지 않으면 위의 수동 방법을 사용해 주세요.
-
 --------------------------------------------------
-5. 문제 해결
---------------------------------------------------
-- "ADB 미발견" 오류
-  앱플레이어의 adb.exe를 찾지 못한 경우입니다. 2번의 ADB_CANDIDATES에 경로를 추가하거나, adb.exe가 있는 폴더를 시스템 PATH에 등록해 보세요.
-
-- "활성 기기 없음" 오류
-  앱플레이어가 실행 중인지, ADB 디버깅이 켜져 있는지 다시 확인해 주세요. (설정을 바꾼 뒤 재부팅했는지도 확인)
-
-- 버튼을 눌러도 FGA가 실행되지 않는 경우
-  앱플레이어에 지원 버전의 FGA가 설치되어 있는지 확인해 주세요.
-
-- 화살표(플로팅) 버튼이 안 뜨고 게임만 실행되는 경우
-  [서비스 시작]이 끝나기 전에 게임이 먼저 실행된 것입니다. AUTO_FGA.py 위쪽의 DELAY_ 값(특히 DELAY_BEFORE_TAP, DELAY_BEFORE_GAME)을 늘린 뒤 다시 빌드해 보세요.
-
-- 업데이트 안내창 때문에 [서비스 시작]이 안 눌리는 경우
-  FGA는 실행할 때마다 구글 플레이에서 새 버전을 확인하고, 있으면 업데이트 안내창을 띄웁니다. AUTO_FGA가 이 창을 뒤로가기로 닫도록 처리했지만 환경에 따라 닫히지 않을 수 있습니다. 그럴 때는 FGA를 최신 버전으로 업데이트하거나, FGA 설정의 '업데이트 확인'을 꺼 주세요.
-
-- FGA가 1턴 후 멈추는 경우
-  FGA 고급 설정의 '루트 권한으로 스크린샷 하기'가 켜져 있으면 끄고, 서비스를 껐다 다시 켜 보세요. 이 옵션은 녹스(안드로이드 7)용이며, 켜져 있으면 FGA가 직접 su로 화면을 캡처합니다.
 """
 
 ADB_CANDIDATES = [
@@ -267,23 +247,41 @@ settings --user 0 put secure accessibility_enabled 1
 
 sleep {DELAY_BEFORE_TAP}
 dismiss_popup
-RES=$(wm size | grep -oE '[0-9]+x[0-9]+' | tail -n 1)
-A=$(echo $RES | cut -d'x' -f1)
-B=$(echo $RES | cut -d'x' -f2)
-if [ "$A" -gt "$B" ]; then
-  W=$A; H=$B
-else
-  W=$B; H=$A
+# 화면 계층에서 실제 [서비스 시작] 버튼을 찾아 중앙을 터치한다.
+UI_DUMP="/data/local/tmp/fga_ui.xml"
+START_BOUNDS=""
+TRY=0
+while [ $TRY -lt 30 ]; do
+  dismiss_popup
+  rm -f "$UI_DUMP"
+  uiautomator dump "$UI_DUMP" >/dev/null 2>&1
+  START_BOUNDS=$(grep -oE 'text="(서비스 시작|Start Service|サービス開始)"[^>]*bounds="\\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\]"' "$UI_DUMP" 2>/dev/null | head -n 1 | sed -E 's/.*bounds="\\[([0-9]+),([0-9]+)\\]\\[([0-9]+),([0-9]+)\\]".*/\\1 \\2 \\3 \\4/')
+  [ -n "$START_BOUNDS" ] && break
+  sleep 1
+  TRY=$((TRY + 1))
+done
+rm -f "$UI_DUMP"
+if [ -z "$START_BOUNDS" ]; then
+  echo "FGA_ERROR_SERVICE_START_NOT_FOUND"
+  exit 2
 fi
+set -- $START_BOUNDS
+X=$((($1 + $3) / 2))
+Y=$((($2 + $4) / 2))
+if ! input tap "$X" "$Y"; then
+  echo "FGA_ERROR_SERVICE_START_TAP_FAILED"
+  exit 2
+fi
+sleep {DELAY_SERVICE_START}
+echo "FGA_SERVICE_START_TAPPED"
 
-# 경고 팝업 [취소] 좌표 터치 후 우측 하단 [서비스 시작] 버튼 터치
-input tap $((W * 58 / 100)) $((H * 74 / 100))
-sleep {DELAY_BETWEEN_TAPS}
-dismiss_popup
-input tap $((W * 90 / 100)) $((H * 93 / 100))
-
-sleep {DELAY_BEFORE_GAME}
 monkey -p {game_pkg} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+if [ $? -eq 0 ]; then
+  echo "FGA_GAME_LAUNCHED"
+else
+  echo "FGA_ERROR_GAME_LAUNCH_FAILED"
+  exit 3
+fi
 """
 
 
@@ -322,11 +320,11 @@ class FgaManagerApp:
         ).pack(pady=(0, 18))
 
         menu_items = [
-            ("⚙  부팅 자동화 설치 - 한그오 (KR)", "#2E7D32", "boot_kr"),
-            ("⚙  부팅 자동화 설치 - 일그오 (JP)", "#1565C0", "boot_jp"),
-            ("▶  원클릭 즉시 실행 - 한그오 (KR)", "#2E7D32", "now_kr"),
-            ("▶  원클릭 즉시 실행 - 일그오 (JP)", "#1565C0", "now_jp"),
-            ("🗑  부팅 자동화 제거 (원상복구)", "#B71C1C", "remove"),
+            ("⚙  앱플레이어 AUTO_FGA 설치 - 한그오 (KR)", "#2E7D32", "boot_kr"),
+            ("▶  앱플레이어 AUTO_FGA 실행 - 한그오 (KR)", "#2E7D32", "now_kr"),
+            ("⚙  앱플레이어 AUTO_FGA 설치 - 일그오 (JP)", "#1565C0", "boot_jp"),
+            ("▶  앱플레이어 AUTO_FGA 실행 - 일그오 (JP)", "#1565C0", "now_jp"),
+            ("🗑  앱플레이어 AUTO_FGA 제거 (원상복구)", "#B71C1C", "remove"),
         ]
 
         for text, color, action in menu_items:
@@ -426,6 +424,7 @@ class FgaManagerApp:
             return
         pkg = "com.netmarble.fgok" if action.endswith("_kr") else "com.aniplex.fategrandorder"
         sh_script = build_linux_script(mode, pkg)
+        failures = []
 
         with tempfile.NamedTemporaryFile("w", delete=False, suffix=".sh", encoding="utf-8", newline="\n") as tmp:
             tmp.write(sh_script)
@@ -439,15 +438,26 @@ class FgaManagerApp:
                 if mode == "boot":
                     run_cmd([adb, "-s", dev, "shell", "su -c 'mkdir -p /data/adb/service.d && cp -f /data/local/tmp/fga_mgr.sh /data/adb/service.d/fga_fix.sh && chmod 755 /data/adb/service.d/fga_fix.sh && rm -f /data/local/tmp/fga_mgr.sh'"])
                 elif is_root:
-                    run_cmd([adb, "-s", dev, "shell", "su -c 'chmod 755 /data/local/tmp/fga_mgr.sh && sh /data/local/tmp/fga_mgr.sh && rm -f /data/local/tmp/fga_mgr.sh'"], timeout=SCRIPT_TIMEOUT)
+                    result = run_cmd([adb, "-s", dev, "shell", "su -c 'chmod 755 /data/local/tmp/fga_mgr.sh && sh /data/local/tmp/fga_mgr.sh; STATUS=$?; rm -f /data/local/tmp/fga_mgr.sh; exit $STATUS'"], timeout=SCRIPT_TIMEOUT)
+                    if mode == "now" and "FGA_GAME_LAUNCHED" not in result:
+                        failures.append((dev, result))
                 else:
-                    run_cmd([adb, "-s", dev, "shell", "chmod 755 /data/local/tmp/fga_mgr.sh && sh /data/local/tmp/fga_mgr.sh && rm -f /data/local/tmp/fga_mgr.sh"], timeout=SCRIPT_TIMEOUT)
+                    result = run_cmd([adb, "-s", dev, "shell", "chmod 755 /data/local/tmp/fga_mgr.sh && sh /data/local/tmp/fga_mgr.sh; STATUS=$?; rm -f /data/local/tmp/fga_mgr.sh; exit $STATUS"], timeout=SCRIPT_TIMEOUT)
+                    if mode == "now" and "FGA_GAME_LAUNCHED" not in result:
+                        failures.append((dev, result))
         finally:
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)
 
         if mode == "boot":
             self.root.after(0, lambda: self._finish("상태: 부팅 자동화 설치 완료", "info", "설치 완료", "AUTO_FGA가 설치되었습니다.\n앱플레이어를 재부팅해 주세요."))
+        elif failures:
+            details = "\n".join(
+                f"{dev}: "
+                f"{'서비스 시작 버튼을 찾지 못했습니다.' if 'FGA_ERROR_SERVICE_START_NOT_FOUND' in output else '서비스 시작 버튼을 누르지 못했습니다.' if 'FGA_ERROR_SERVICE_START_TAP_FAILED' in output else '게임 실행까지 완료되지 않았습니다.'}"
+                for dev, output in failures
+            )
+            self.root.after(0, lambda: self._finish("상태: 즉시 실행 실패", "error", "실행 중단", f"실행을 완료하지 못한 기기가 있습니다. FGA 화면과 업데이트 안내창을 확인한 뒤 다시 시도해 주세요.\n\n{details}"))
         else:
             self.root.after(0, lambda: self._finish("상태: FGA 및 게임 즉시 실행 완료", None, None, None))
 
