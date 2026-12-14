@@ -27,4 +27,4 @@ MuMu Player 등의 Android 앱플레이어에서 FGA 또는 FGA-Modified를 준�
 
 부팅 진행 로그는 MuMu의 `/data/local/tmp/fga_boot.log`에 기록됩니다.
 
-이 프로그램을 사용하는 데 Python, PyInstaller 설치 또는 명령 프롬프트 입력은 필요하지 않습니다. 위 명령어는 소스 코드에서 실행 파일을 다시 만들 때 개발자가 사용하는 빌드 명령이며, 사용자 실행 절차가 아니므로 여기서는 생략했습니다.
+프로그램을 사용하는 데 Python 설치나 명령 프롬프트 입력은 필요하지 않습니다. GitHub Releases에서 받은 AUTO_FGA.exe를 실행하면 됩니다.
