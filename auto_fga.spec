@@ -2,7 +2,7 @@
 
 
 a = Analysis(
-    ['AUTO_FGA.py'],
+    ['auto_fga.py'],
     pathex=[],
     binaries=[],
     datas=[],
@@ -21,7 +21,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name='AUTO_FGA_Final_Release',
+    name='auto_fga',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -42,5 +42,5 @@ coll = COLLECT(
     strip=False,
     upx=True,
     upx_exclude=[],
-    name='AUTO_FGA_Final_Release',
+    name='auto_fga',
 )
