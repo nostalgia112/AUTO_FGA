@@ -1,4 +1,7 @@
 build/
 dist/
+build_*/
+dist_*/
+Final Release/
 __pycache__/
-*.pyc
+*.py[cod]
