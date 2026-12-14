@@ -25,7 +25,7 @@ FGA_PACKAGES = [
     "com.mathewsachin.fategrandautomata",       # 구버전 원본
 ]
 
-MANUAL_TEXT = """auto_fga 사용 안내서
+MANUAL_TEXT = """AUTO_FGA 사용 안내서
 ==================================================
 
 [프로그램 소개]
@@ -54,7 +54,7 @@ AUTO_FGA는 앱플레이어 환경에서 FGA의 접근성 권한, 화면 녹화(
 [앱플레이어]
 - 동작 확인: MuMu Player
 - LD플레이어, 블루스택, 녹스의 adb 경로도 후보에 들어 있으나 실제 동작은 확인되지 않았습니다.
-- adb를 찾지 못하는 앱플레이어는 소스(auto_fga.py)의 ADB_CANDIDATES에 adb.exe 경로를 추가한 뒤 다시 빌드하면 됩니다.
+- adb를 찾지 못하는 앱플레이어는 소스(AUTO_FGA.py)의 ADB_CANDIDATES에 adb.exe 경로를 추가한 뒤 다시 빌드하면 됩니다.
 
 [FGA 버전] (자동 감지, 위에서부터 먼저 발견된 것을 사용)
 1) FGA-Modified (io.github.fate_grand_automata.cardcount)
@@ -67,7 +67,7 @@ AUTO_FGA는 앱플레이어 환경에서 FGA의 접근성 권한, 화면 녹화(
 3. 사용 방법
 --------------------------------------------------
 1) 앱플레이어를 실행하고 홈 화면이 완전히 뜰 때까지 기다립니다.
-2) auto_fga.exe를 더블클릭하여 실행합니다.
+2) AUTO_FGA.exe를 더블클릭하여 실행합니다.
 3) 원하는 버튼을 클릭합니다. (작업 중에는 버튼이 잠기고, 하단 상태 표시에 진행 상황이 나옵니다.)
 
 [버튼별 기능]
@@ -453,7 +453,7 @@ monkey -p {game_pkg} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 class FgaManagerApp:
     def __init__(self, root):
         self.root = root
-        self.root.title("auto_fga")
+        self.root.title("AUTO_FGA")
         self.root.geometry("420x450")
         self.root.resizable(False, False)
         self.root.configure(bg="#1E2026")
@@ -470,7 +470,7 @@ class FgaManagerApp:
     def _build_ui(self):
         tk.Label(
             self.root,
-            text="auto_fga",
+            text="AUTO_FGA",
             font=("맑은 고딕", 14, "bold"),
             fg="#FFFFFF",
             bg="#1E2026",
@@ -526,7 +526,7 @@ class FgaManagerApp:
             return
 
         win = tk.Toplevel(self.root)
-        win.title("auto_fga 설명서")
+        win.title("AUTO_FGA 설명서")
         win.geometry("640x560")
         win.configure(bg="#1E2026")
 
