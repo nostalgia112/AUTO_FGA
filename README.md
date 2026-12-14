@@ -19,19 +19,12 @@ MuMu Player 등의 Android 앱플레이어에서 FGA 또는 FGA-Modified를 준�
 - 원클릭 즉시 실행은 root 없이 사용할 수 있음
 - 지원 FGA 패키지: FGA-Modified, 정식/CI 빌드, 구버전 원본
 
-## 사용
+## 사용 방법
 
-1. 앱플레이어를 켜고 홈 화면이 완전히 표시될 때까지 기다립니다.
-2. `release\AUTO_FGA.exe`를 실행합니다.
-3. 부팅 자동화를 원하면 KR 또는 JP 설치 버튼을 한 번 누른 뒤 앱플레이어를 재부팅합니다. 직접 실행할 때는 KR 또는 JP 원클릭 버튼을 누릅니다.
+1. [GitHub Releases](https://github.com/nostalgia112/AUTO_FGA/releases)에서 최신 `AUTO_FGA.exe`를 다운로드합니다.
+2. 다운로드한 `AUTO_FGA.exe`를 Windows에서 실행합니다. 별도의 `_internal` 폴더나 명령어는 필요하지 않습니다.
+3. 부팅 자동화를 설정하려면 KR 또는 JP의 부팅 설치 버튼을 누른 뒤 앱플레이어를 재부팅합니다. 직접 실행할 때는 KR 또는 JP 원클릭 버튼을 누릅니다.
 
 부팅 진행 로그는 MuMu의 `/data/local/tmp/fga_boot.log`에 기록됩니다.
 
-## 빌드
-
-```powershell
-python -m pip install pyinstaller
-python -m PyInstaller --noconfirm --clean --distpath ".\release" --workpath ".\build_final_release" .\AUTO_FGA.spec
-```
-
-빌드 결과는 `release\AUTO_FGA.exe` 단일 파일입니다. GitHub Release에는 이 EXE 파일만 첨부합니다.
+이 프로그램을 사용하는 데 Python, PyInstaller 설치 또는 명령 프롬프트 입력은 필요하지 않습니다. 위 명령어는 소스 코드에서 실행 파일을 다시 만들 때 개발자가 사용하는 빌드 명령이며, 사용자 실행 절차가 아니므로 여기서는 생략했습니다.
